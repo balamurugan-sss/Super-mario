@@ -18,7 +18,7 @@
 <div id="wrap"><canvas id="c" width="480" height="270"></canvas></div>
 <div id="touch">
   <div><button data-k="l">&#9664;</button><button data-k="r">&#9654;</button></div>
-  <div><button data-k="j">&#9650;</button></div>
+  <div><button data-k="s" style="font-size:13px">RUN</button><button data-k="j">&#9650;</button></div>
 </div>
 <script>
 'use strict';
@@ -75,7 +75,7 @@ const POPS=[
  [187,'WARNING: BOSS APPROACHING. LOOK BUSY.']];
 
 /* ---------- state ---------- */
-let map,boxes,coins,items,ents,parts,floats,p,S;
+let map,boxes,coins,items,ents,parts,floats,p,S,bump=null;
 function build(){
   map=Array.from({length:ROWS},()=>new Uint8Array(COLS)); boxes=new Map(); coins=[]; items=[]; ents=[]; parts=[]; floats=[];
   const gnd=(a,b)=>{for(let x=a;x<=b;x++){map[13][x]=1;map[14][x]=2}};
@@ -119,6 +119,9 @@ function beep(f,d=0.08,type='square',v=0.05,slide=0){
   ga.gain.value=v;ga.gain.linearRampToValueAtTime(0,AC.currentTime+d);o.connect(ga).connect(AC.destination);o.start();o.stop(AC.currentTime+d);}catch(e){}
 }
 
+const MEL=[523,0,659,0,784,659,0,587,0,698,0,587,494,0,587,0,523,0,659,784,0,880,0,784,698,0,587,0,659,587,523,0],BAS=[131,196,147,196,131,165,175,196];
+function music(){if(S.tick%9)return;const i=(S.tick/9)|0,m=MEL[i%32];if(m)beep(m,0.1,'square',0.018);if(i%4===0)beep(BAS[((i/4)|0)%8],0.3,'triangle',0.04)}
+
 /* ---------- physics ---------- */
 const solidAt=(c,r)=>c<0||c>=COLS?true:(r<0||r>=ROWS?false:map[r][c]!==0);
 function hits(e){const c0=Math.floor(e.x/T),c1=Math.floor((e.x+e.w-0.01)/T),r0=Math.floor(e.y/T),r1=Math.floor((e.y+e.h-0.01)/T);
@@ -139,7 +142,7 @@ function puff(x,y,c,n=6){for(let i=0;i<n;i++)parts.push({x,y,vx:(Math.random()-.
 function addScore(n,x,y){S.score+=n;floats.push({x,y,s:'+'+n,life:40})}
 function say(m){S.popQ.push(m)}
 function popBox(c,r){
-  const k=boxes.get(c+','+r);map[r][c]=5;puff(c*T+8,r*T,'#d9a066');
+  const k=boxes.get(c+','+r);map[r][c]=5;bump={c,r,t:10};puff(c*T+8,r*T,'#d9a066');
   if(k==='coin'){S.coins++;addScore(100,c*T,r*T-8);beep(990,0.1);parts.push({x:c*T+4,y:r*T-8,vx:0,vy:-3,life:20,c:'#f6c453',big:1})}
   else{items.push({k,x:c*T+2,y:r*T-2,ty:r*T-13,w:12,h:12});beep(520,0.15,'square',0.05,300)}
 }
@@ -148,13 +151,20 @@ function hurt(){
   S.lives--;p.inv=120;p.vy=-4;p.vx=-p.face*2;beep(160,0.25,'sawtooth',0.06,-80);puff(p.x+5,p.y+9,'#e2504c');
   if(S.lives<=0)gameOver('GAME OVER? INSERT CHAI TO CONTINUE.');
 }
-function gameOver(m){S.mode='over';S.msg=m;beep(220,0.5,'triangle',0.06,-150)}
+function gameOver(m){S.mode='dying';S.t=100;p.vy=-6;p.inv=0;S.msg=m;beep(220,0.5,'triangle',0.06,-150)}
 function update(){
   S.tick++;
+  if(S.mode==='intro'){if(--S.t<=0){S.mode='play';S.card=150}return}
+  if(S.mode==='dying'){p.vy+=0.3;p.y+=p.vy;if(--S.t<=0)S.mode='over';return}
+  if(S.mode==='tally'){
+    if(S.time>0){const d=Math.min(3,S.time);S.time-=d;S.score+=d*10;if(S.tick%4===0)beep(880,0.04)}
+    else if(--S.t<=0){S.mode='win';[523,659,784,1047].forEach((f,i)=>setTimeout(()=>beep(f,0.2),i*140))}
+    return}
   if(S.mode!=='play')return;
+  music();if(bump&&bump.t>0)bump.t--;
   if(S.tick%60===0){S.time--;if(S.time<=0)return gameOver('LUNCH BREAK OVER. BACK TO YOUR DESK.')}
   // player
-  const ax=p.on?0.25:0.16,MAX=2.2;
+  const ax=p.on?0.25:0.16,MAX=K.s?3.1:2.2;
   if(K.l&&!K.r){p.vx=Math.max(p.vx-ax,-MAX);p.face=-1}
   else if(K.r&&!K.l){p.vx=Math.min(p.vx+ax,MAX);p.face=1}
   else{p.vx*=p.on?0.78:0.95;if(Math.abs(p.vx)<0.05)p.vx=0}
@@ -165,7 +175,7 @@ function update(){
   step(p);
   if(p.head){const cs=[Math.floor((p.x+p.w/2)/T),Math.floor(p.x/T),Math.floor((p.x+p.w-0.01)/T)];
     for(const c of cs)if(c>=0&&c<COLS&&p.headRow>=0&&map[p.headRow][c]===4){popBox(c,p.headRow);break}
-    if(map[p.headRow]&&cs.every(c=>map[p.headRow][c]!==5))beep(120,0.05)}
+    const hc=cs[0];if(p.headRow>=0&&map[p.headRow][hc]===3){bump={c:hc,r:p.headRow,t:10};beep(120,0.05)}}
   if(p.on){const r=Math.floor((p.y+p.h+1)/T),c=Math.floor((p.x+p.w/2)/T);
     if(r<ROWS&&map[r][c]===7){p.vy=-8.8;p.on=false;p.spr=true;p.coy=0;beep(300,0.2,'square',0.05,600);puff(p.x+5,p.y+18,'#e2504c',4)}}
   if(p.vy>=0)p.spr=false;
@@ -194,6 +204,7 @@ function update(){
       if(it.k==='striker'){p.star=600;say('STRIKER POWER! UNSTOPPABLE FOR 10 SECONDS.')}}}
   // enemies
   for(let i=ents.length-1;i>=0;i--){const e=ents[i];
+    if(e.dead){if(--e.dead<=0)ents.splice(i,1);continue}
     if(Math.abs(e.x-p.x)>VW)continue;
     if(e.t==='mail'||e.t==='boss'){
       e.vy=Math.min(e.vy+0.35,7);const v=e.vx;step(e);
@@ -216,13 +227,13 @@ function update(){
       if((stomp||p.star>0)&&e.flash<=0){e.hp--;e.flash=50;e.vx*=1.35;if(stomp){p.vy=-6;p.spr=true}beep(200,0.2,'sawtooth',0.06,200);puff(e.x+14,e.y,'#e2504c',10);
         if(e.hp<=0){ents.splice(i,1);addScore(5000,e.x,e.y-10);say('INBOX ZERO. YOU MAY PROCEED.')}}
       else if(e.flash<=0)hurt();continue}
-    if(stomp||p.star>0){ents.splice(i,1);addScore(200,e.x,e.y-6);puff(e.x+7,e.y+6,'#ffffff');beep(330,0.1,'square',0.05,-150);if(stomp){p.vy=-4.5;p.spr=true}floats.push({x:e.x-8,y:e.y-14,s:'ARCHIVED',life:40})}
+    if(stomp||p.star>0){e.dead=24;addScore(200,e.x,e.y-6);puff(e.x+7,e.y+6,'#ffffff');beep(330,0.1,'square',0.05,-150);if(stomp){p.vy=-4.5;p.spr=true}floats.push({x:e.x-8,y:e.y-14,s:'ARCHIVED',life:40})}
     else hurt();
   }
   for(let i=parts.length-1;i>=0;i--){const q=parts[i];q.x+=q.vx;q.y+=q.vy;q.vy+=0.2;if(--q.life<=0)parts.splice(i,1)}
   for(let i=floats.length-1;i>=0;i--){const q=floats[i];q.y-=0.5;if(--q.life<=0)floats.splice(i,1)}
   S.cam=Math.max(0,Math.min(COLS*T-VW,S.cam+((p.x-VW*0.4)-S.cam)*0.12));
-  if(p.x>206*T&&p.on){S.mode='win';S.score+=S.time*10;[523,659,784,1047].forEach((f,i)=>setTimeout(()=>beep(f,0.2),i*140))}
+  if(p.x>206*T&&p.on&&S.mode==='play'){S.mode='tally';S.t=70}
 }
 
 /* ---------- drawing: background ---------- */
@@ -256,7 +267,7 @@ function background(cam,vw,poster){
 
 /* ---------- drawing: tiles ---------- */
 function tile(t,c,r){
-  const x=c*T,y=r*T,z=zoneAt(c);
+  const x=c*T,z=zoneAt(c);let y=r*T;if(bump&&bump.t>0&&bump.c===c&&bump.r===r)y-=Math.round(Math.sin(bump.t/10*Math.PI)*4);
   if(t===1||t===2){
     if(z===0){R(x,y,16,16,t===1?'#dcaa66':'#c9934f');
       if(t===1){R(x,y,16,2,'#f6d79a');R(x,y+2,16,1,'#8a5a2b');R(x+(c%2?5:11),y+3,1,13,'#b07a3c')}
@@ -332,6 +343,7 @@ function hero(x,y,face,frame,ghost,star){
   else{px(3,12,3,4,P);px(7,12,3,4,P);px(2,16,4,2,B);px(7,16,4,2,B)}
 }
 function mailSprite(e){const x=e.x,y=e.y,f=(S.tick>>3)%2;
+  if(e.dead){R(x-1,y+8,16,4,INK);R(x,y+9,14,2,'#ffffff');R(x+3,y+9,2,1,INK);R(x+9,y+9,2,1,INK);return}
   R(x,y,14,10,INK);R(x+1,y+1,12,8,'#ffffff');
   for(let i=0;i<5;i++){R(x+1+i,y+1+i,1,1,'#8b93a3');R(x+12-i,y+1+i,1,1,'#8b93a3')}R(x+6,y+5,2,1,'#8b93a3');
   R(x+3,y+5,2,2,INK);R(x+9,y+5,2,2,INK);R(x+2,y+4,3,1,INK);R(x+9,y+4,3,1,INK);
@@ -385,7 +397,6 @@ function world(cam,vw,poster){
 }
 const pad=(n,l)=>String(Math.max(0,n)).padStart(l,'0');
 function hud(x0,w){
-  R(x0,0,w,HUD,'#fffaec');R(x0,HUD-2,w,2,INK);
   const col=(i,l,v)=>{text(l,x0+10+i*96,5,'#8b8478');text(v,x0+10+i*96,13,INK,2)};
   col(0,'SCORE',pad(S.score,6));col(1,'CARROM COINS',pad(S.coins,2));col(2,'WORLD','REC-'+(S.zone+1));
   col(3,'LUNCH BREAK',pad(S.time,3));col(4,'COFFEE',' x'+S.lives);
@@ -395,7 +406,11 @@ function render(){
   g.imageSmoothingEnabled=false;
   world(S.mode==='title'?(S.tick*0.4)%(COLS*T-VW):S.cam,VW,false);
   hud(0,VW);
-  if(S.mode==='play'){
+  if(S.mode==='intro'){
+    R(0,0,VW,VH,'#fffaec');ctext('WORLD REC-1',VW/2,84,INK,4);hero(VW/2-34,124,1,0);text('x '+S.lives,VW/2-12,128,INK,3);
+    ctext('LUNCH BREAK: 300 SECONDS. GO.',VW/2,166,'#8b8478');
+  }else if(S.mode==='play'||S.mode==='dying'||S.mode==='tally'){
+    if(S.mode==='tally')ctext('BREAK TIME BONUS',VW/2,HUD+60,INK,2);
     if(S.card>0){const z=S.zone,y=HUD+70;R(0,y,VW,44,'#2b2b33ee');R(0,y+2,VW,2,'#f6c453');R(0,y+40,VW,2,'#f6c453');
       ctext('LEVEL '+(z+1),VW/2,y+8,'#f6c453',2);ctext(ZONES[z].name,VW/2,y+23,'#ffffff',2)}
     else if(S.pop)dialog(VW/2,HUD+8,S.pop.m);
@@ -405,7 +420,7 @@ function render(){
     if(S.mode==='title'){ctext('WORLD REC-1',cx,y,INK,4);ctext('THE BREAK',cx,y+28,'#e2504c',3);
       ctext('ESCAPE YOUR DESK. SURVIVE THE REC ZONE.',cx,y+54,INK);
       if((S.tick>>5)%2)ctext('PRESS ENTER OR TAP TO START',cx,y+70,'#3d5fb0',2);
-      ctext('ARROWS / A D: MOVE     SPACE: JUMP     M: MUTE',cx,y+92,'#8b8478');
+      ctext('ARROWS: MOVE   SPACE: JUMP   SHIFT: RUN   M: MUTE',cx,y+92,'#8b8478');
       ctext('P: EXPORT THE WHOLE LEVEL AS A WALL STRIP PNG',cx,y+102,'#8b8478');}
     else{const win=S.mode==='win';ctext(win?'LEVEL COMPLETE':'GAME OVER',cx,y,win?'#3d8f4a':'#e2504c',4);
       wrap(win?'YOU MADE IT BACK TO YOUR DESK. NOBODY NOTICED YOU WERE GONE.':S.msg,34).forEach((l,i)=>ctext(l,cx,y+32+i*14,INK,2));
@@ -422,24 +437,24 @@ function exportPoster(scale=6){
 }
 
 /* ---------- input & loop ---------- */
-const K={l:0,r:0,j:0};
+const K={l:0,r:0,j:0,s:0};const idle=()=>S.mode==='title'||S.mode==='over'||S.mode==='win';
 function press(k,d){
   if(k==='j'){if(d&&!K.j)p.jb=7;K.j=d}else K[k]=d;
-  if(d&&S.mode!=='play'&&k==='j'&&S.tick>30)start();
+  if(d&&idle()&&k==='j'&&S.tick>30)start();
 }
-function start(){const m=S.mute;reset();S.mute=m;S.mode='play';S.card=150;beep(660,0.2)}
-const KEYS={ArrowLeft:'l',a:'l',A:'l',ArrowRight:'r',d:'r',D:'r',ArrowUp:'j',w:'j',W:'j',' ':'j'};
+function start(){const m=S.mute;reset();S.mute=m;S.mode='intro';S.t=110;beep(660,0.2)}
+const KEYS={ArrowLeft:'l',a:'l',A:'l',ArrowRight:'r',d:'r',D:'r',ArrowUp:'j',w:'j',W:'j',' ':'j',Shift:'s',x:'s',X:'s'};
 addEventListener('keydown',e=>{
-  if(KEYS[e.key]){e.preventDefault();if(e.key===' '&&S.mode!=='play')return;press(KEYS[e.key],1)}
-  if(e.key==='Enter'&&S.mode!=='play')start();
+  if(KEYS[e.key]){e.preventDefault();if(e.key===' '&&idle())return;press(KEYS[e.key],1)}
+  if(e.key==='Enter'&&idle())start();
   if(e.key==='m'||e.key==='M')S.mute=!S.mute;
-  if((e.key==='p'||e.key==='P')&&S.mode!=='play')exportPoster();
+  if((e.key==='p'||e.key==='P')&&idle())exportPoster();
 });
 addEventListener('keyup',e=>{if(KEYS[e.key])press(KEYS[e.key],0)});
 document.querySelectorAll('#touch button').forEach(b=>{const k=b.dataset.k;
   b.addEventListener('pointerdown',e=>{e.preventDefault();press(k,1)});
   ['pointerup','pointercancel','pointerleave'].forEach(n=>b.addEventListener(n,()=>press(k,0)))});
-cv.addEventListener('pointerdown',()=>{if(S.mode!=='play'&&S.tick>30)start()});
+cv.addEventListener('pointerdown',()=>{if(idle()&&S.tick>30)start()});
 function fit(){const s=Math.min(innerWidth/VW,innerHeight/VH),k=s>=1?Math.floor(s):s;cv.style.width=VW*k+'px';cv.style.height=VH*k+'px'}
 addEventListener('resize',fit);fit();
 reset();
