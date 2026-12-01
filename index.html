@@ -236,33 +236,39 @@ function update(){
   if(p.x>206*T&&p.on&&S.mode==='play'){S.mode='tally';S.t=70}
 }
 
+/* ---------- themes: 0 = arcade (vivid), 1 = light (pastel) ---------- */
+let TH=0;
+const PAL=[
+ {sky:['#74c4f4','#7fcdf0','#6fbaf5','#93bdf0'],tint:['#98d5f8','#a2dcf3','#93cbf8','#aecdf4'],cloud:['#ffffff'],leaf:['#2f9e48','#46b85c'],pot:'#d9673f',pot2:'#b84f2c',lamp:'#f1f1f1',shade:'#ffd75e',bag:['#ff7a66','#3f6fd8','#9a5fd6'],win:'#ffffff55'},
+ {sky:ZONES.map(z=>z.sky),tint:ZONES.map(z=>z.tint),cloud:['#ffe1e6','#dfeeff','#e9e1fb','#fff0cf'],leaf:['#bfe3c0','#c9e6b8'],pot:'#e8b8a0',pot2:'#d99a80',lamp:'#e0d6c8',shade:'#f9dfa8',bag:['#ffd9c9','#d6e8ff','#e4dcfa'],win:'#ffffffaa'}];
+
 /* ---------- drawing: background ---------- */
 function cloud(x,y,c){R(x+5,y,12,4,c);R(x+1,y+3,22,5,c);R(x+14,y-2,7,4,c);R(x+3,y+8,16,2,c);R(x+7,y+1,5,1,'#ffffff')}
 function plant(x,by,v){ // potted office plant
-  R(x+3,by-8,10,8,'#e8b8a0');R(x+2,by-9,12,2,'#d99a80');
-  const c=v?'#bfe3c0':'#c9e6b8';R(x+7,by-22,2,13,c);
+  R(x+3,by-8,10,8,PAL[TH].pot);R(x+2,by-9,12,2,PAL[TH].pot2);
+  const c=PAL[TH].leaf[v?0:1];R(x+7,by-22,2,13,c);
   R(x+2,by-20,6,4,c);R(x+9,by-24,6,5,c);R(x,by-15,6,4,c);R(x+10,by-17,6,4,c);R(x+5,by-28,5,5,c);
 }
-function lamp(x,by){R(x+6,by-34,2,34,'#e0d6c8');R(x+2,by-2,10,2,'#e0d6c8');R(x+1,by-42,12,8,'#f9dfa8');R(x+3,by-44,8,2,'#f9dfa8')}
+function lamp(x,by){const P=PAL[TH];R(x+6,by-34,2,34,P.lamp);R(x+2,by-2,10,2,P.lamp);R(x+1,by-42,12,8,P.shade);R(x+3,by-44,8,2,P.shade)}
 function beanbag(x,by,c){R(x+2,by-10,20,10,c);R(x,by-7,24,7,c);R(x+6,by-13,12,4,c);R(x+8,by-11,6,1,'#ffffff66')}
 function background(cam,vw,poster){
   // sky per zone
-  for(let i=0;i<4;i++){const x0=ZONES[i].x*T-cam,x1=(i<3?ZONES[i+1].x:COLS)*T-cam;if(x1<0||x0>vw)continue;R(x0,0,x1-x0,VH,ZONES[i].sky)}
+  for(let i=0;i<4;i++){const x0=ZONES[i].x*T-cam,x1=(i<3?ZONES[i+1].x:COLS)*T-cam;if(x1<0||x0>vw)continue;R(x0,0,x1-x0,VH,PAL[TH].sky[i])}
   // far skyline (parallax)
   const f1=poster?1:0.25,by=HUD+13*T;
   for(let i=Math.floor(cam*f1/34)-1;i<(cam*f1+vw)/34+1;i++){
-    const h=28+Math.floor(hs(i,7)*62),w=22+Math.floor(hs(i,9)*12),x=i*34-cam*f1,zc=ZONES[zoneAt(Math.floor((x+cam)/T))].tint;
+    const h=28+Math.floor(hs(i,7)*62),w=22+Math.floor(hs(i,9)*12),x=i*34-cam*f1,zc=PAL[TH].tint[zoneAt(Math.floor((x+cam)/T))];
     R(x,by-h,w,h,zc);R(x,by-h,w,2,'#ffffff88');
     if(hs(i,3)>0.6)R(x+4,by-h-6,3,6,zc);
-    for(let wy=by-h+6;wy<by-8;wy+=9)for(let wx=x+4;wx<x+w-5;wx+=7)if(hs(wx|0+i*31,wy|0)>0.35)R(wx,wy,3,4,'#ffffffaa');
+    for(let wy=by-h+6;wy<by-8;wy+=9)for(let wx=x+4;wx<x+w-5;wx+=7)if(hs(wx|0+i*31,wy|0)>0.35)R(wx,wy,3,4,PAL[TH].win);
   }
   // clouds
-  const f0=poster?1:0.12,CC=['#ffe1e6','#dfeeff','#e9e1fb','#fff0cf'];
-  for(let i=Math.floor(cam*f0/90)-1;i<(cam*f0+vw)/90+1;i++)cloud(i*90+hs(i,1)*50-cam*f0,HUD+14+hs(i,2)*70,CC[((i%4)+4)%4]);
+  const f0=poster?1:0.12,CC=PAL[TH].cloud;
+  for(let i=Math.floor(cam*f0/90)-1;i<(cam*f0+vw)/90+1;i++)cloud(i*90+hs(i,1)*50-cam*f0,HUD+14+hs(i,2)*70,CC[((i%CC.length)+CC.length)%CC.length]);
   // mid furniture
   const f2=poster?1:0.55;
   for(let i=Math.floor(cam*f2/70)-1;i<(cam*f2+vw)/70+1;i++){const x=i*70+hs(i,5)*30-cam*f2,k=hs(i,11);
-    if(k<0.4)plant(x,by,k<0.2);else if(k<0.6)lamp(x,by);else if(k<0.85)beanbag(x,by,['#ffd9c9','#d6e8ff','#e4dcfa'][i%3<0?0:i%3]);}
+    if(k<0.4)plant(x,by,k<0.2);else if(k<0.6)lamp(x,by);else if(k<0.85)beanbag(x,by,PAL[TH].bag[((i%3)+3)%3]);}
 }
 
 /* ---------- drawing: tiles ---------- */
@@ -397,7 +403,7 @@ function world(cam,vw,poster){
 }
 const pad=(n,l)=>String(Math.max(0,n)).padStart(l,'0');
 function hud(x0,w){
-  const col=(i,l,v)=>{text(l,x0+10+i*96,5,'#8b8478');text(v,x0+10+i*96,13,INK,2)};
+  const col=(i,l,v)=>{const X=x0+10+i*96;if(!TH){text(l,X+1,6,INK);text(v,X+2,15,INK,2)}text(l,X,5,TH?'#8b8478':'#ffffff');text(v,X,13,TH?INK:'#ffffff',2)};
   col(0,'SCORE',pad(S.score,6));col(1,'CARROM COINS',pad(S.coins,2));col(2,'WORLD','REC-'+(S.zone+1));
   col(3,'LUNCH BREAK',pad(S.time,3));col(4,'COFFEE',' x'+S.lives);
   R(x0+10+4*96,13,7,9,INK);R(x0+11+4*96,14,5,7,'#fffdf6');R(x0+11+4*96,14,5,2,'#7a4f26');
@@ -421,18 +427,24 @@ function render(){
       ctext('ESCAPE YOUR DESK. SURVIVE THE REC ZONE.',cx,y+54,INK);
       if((S.tick>>5)%2)ctext('PRESS ENTER OR TAP TO START',cx,y+70,'#3d5fb0',2);
       ctext('ARROWS: MOVE   SPACE: JUMP   SHIFT: RUN   M: MUTE',cx,y+92,'#8b8478');
-      ctext('P: EXPORT THE WHOLE LEVEL AS A WALL STRIP PNG',cx,y+102,'#8b8478');}
+      ctext('T: ARCADE / LIGHT THEME    P: WALL STRIP PNG    O: STACKED PNG',cx,y+102,'#8b8478');}
     else{const win=S.mode==='win';ctext(win?'LEVEL COMPLETE':'GAME OVER',cx,y,win?'#3d8f4a':'#e2504c',4);
       wrap(win?'YOU MADE IT BACK TO YOUR DESK. NOBODY NOTICED YOU WERE GONE.':S.msg,34).forEach((l,i)=>ctext(l,cx,y+32+i*14,INK,2));
       ctext('FINAL SCORE '+pad(S.score,6),cx,y+78,'#3d5fb0',2);
       if((S.tick>>5)%2)ctext('PRESS ENTER OR TAP TO PLAY AGAIN',cx,y+100,'#8b8478');}
   }
 }
-function exportPoster(scale=6){
-  reset();const W=COLS*T,oc=document.createElement('canvas');oc.width=W*scale;oc.height=VH*scale;
-  const og=oc.getContext('2d'),old=g;og.imageSmoothingEnabled=false;og.scale(scale,scale);g=og;
-  world(0,W,true);for(let x=0;x<W;x+=VW)hud(x,VW);g=old;
-  oc.toBlob(b=>{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='world-rec-1-wall-strip.png';a.click()});
+function exportPoster(scale=6,stack=false){
+  reset();const W=COLS*T,old=g;
+  const mk=(w,h)=>{const c=document.createElement('canvas');c.width=w*scale;c.height=h*scale;const x=c.getContext('2d');x.imageSmoothingEnabled=false;return [c,x]};
+  let [oc,og]=mk(W,VH);og.scale(scale,scale);g=og;world(0,W,true);
+  if(!stack){for(let x=0;x<W;x+=VW)hud(x,VW)}
+  else{ // one row per level, stacked top to bottom
+    const RW=61*T,st=[0,55,115,155],[sc,sg]=mk(RW,VH*4);
+    st.forEach((c,i)=>sg.drawImage(oc,c*T*scale,0,RW*scale,VH*scale,0,i*VH*scale,RW*scale,VH*scale));
+    sg.scale(scale,scale);g=sg;st.forEach((c,i)=>{S.zone=i;g.save();g.translate(0,i*VH);hud(0,VW);hud(VW,VW);g.restore()});S.zone=0;oc=sc}
+  g=old;
+  oc.toBlob(b=>{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='world-rec-1-wall-'+(stack?'stacked':'strip')+'.png';a.click()});
   return oc;
 }
 
@@ -449,6 +461,8 @@ addEventListener('keydown',e=>{
   if(e.key==='Enter'&&idle())start();
   if(e.key==='m'||e.key==='M')S.mute=!S.mute;
   if((e.key==='p'||e.key==='P')&&idle())exportPoster();
+  if((e.key==='o'||e.key==='O')&&idle())exportPoster(6,true);
+  if((e.key==='t'||e.key==='T')&&idle())TH=1-TH;
 });
 addEventListener('keyup',e=>{if(KEYS[e.key])press(KEYS[e.key],0)});
 document.querySelectorAll('#touch button').forEach(b=>{const k=b.dataset.k;
@@ -461,7 +475,7 @@ reset();
 let last=performance.now(),acc=0;
 function frame(t){acc+=Math.min(100,t-last);last=t;while(acc>=1000/60){update();acc-=1000/60}render();requestAnimationFrame(frame)}
 requestAnimationFrame(frame);
-window.__game={get S(){return S},get p(){return p},get ents(){return ents},exportPoster,start,update,render};
+window.__game={setTheme(t){TH=t},get S(){return S},get p(){return p},get ents(){return ents},exportPoster,start,update,render};
 </script>
 </body>
 </html>
